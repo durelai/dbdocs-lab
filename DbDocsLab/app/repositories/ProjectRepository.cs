@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using DbDocsLab.App.Data;
+﻿using DbDocsLab.App.Data;
 using DbDocsLab.App.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,55 +13,79 @@ public class ProjectRepository
         _context = context;
     }
 
-    public void Add(Project project)
-    {
-        ArgumentNullException.ThrowIfNull(project);
-        ArgumentException.ThrowIfNullOrWhiteSpace(project.Name);
-
-        _context.Projects.Add(project);
-        _context.SaveChanges();
-    }
-
     public List<Project> GetAll()
     {
-        return _context.Projects.AsNoTracking().OrderBy(p => p.Id).ToList();
+        var projects = new List<Project>();
+
+        foreach (Project project in _context.Projects.AsNoTracking())
+        {
+            projects.Add(project);
+        }
+
+        projects.Sort((first, second) => first.Id.CompareTo(second.Id));
+
+        return projects;
     }
 
     public Project? GetById(int id)
     {
-        return _context.Projects.Include(p => p.DocumentationVersions).FirstOrDefault(p => p.Id == id);
+        return _context.Projects.Find(id);
+    }
+
+    public bool Exists(string url, string branch)
+    {
+        var projects = _context.Projects.FromSql($"""
+            SELECT *
+            FROM projects
+            WHERE "RepositoryUrl" = {url} AND "TrackedBranch" = {branch}
+            LIMIT 1
+            """).AsNoTracking();
+
+        foreach (Project project in projects)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    public void Add(Project project)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(project.Name);
+        _context.Projects.Add(project);
     }
 
     public bool UpdateName(int id, string newName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(newName);
 
-        var project = _context.Projects.Find(id);
+        Project? project = GetById(id);
 
-        if (project is null)
+        if (project == null)
         {
             return false;
         }
 
         project.Name = newName;
-
-        _context.SaveChanges();
-
         return true;
     }
 
     public bool Delete(int id)
     {
-        var project = _context.Projects.Find(id);
+        Project? project = GetById(id);
 
-        if (project is null)
+        if (project == null)
         {
             return false;
         }
 
         _context.Projects.Remove(project);
-        _context.SaveChanges();
-
         return true;
+    }
+
+    public void Save()
+    {
+        _context.SaveChanges();
     }
 }
